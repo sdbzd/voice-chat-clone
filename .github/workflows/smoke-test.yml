@@ -1,0 +1,44 @@
+name: Live smoke test
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: DNS HTTPS and deployment probe
+        shell: bash
+        run: |
+          set -u
+          base=https://voice-chat-clone.sdbzd3.workers.dev
+          host=voice-chat-clone.sdbzd3.workers.dev
+          echo '=== DNS ==='
+          getent ahosts "$host" || true
+          echo '=== Public DNS ==='
+          curl -fsS --max-time 8 "https://cloudflare-dns.com/dns-query?name=$host&type=A" -H 'accept: application/dns-json' || true
+          echo
+          for attempt in 1 2 3 4 5 6; do
+            echo "=== Attempt $attempt ==="
+            ok=1
+            for path in / /app.js /style.css /voice-core.mjs /api/config; do
+              code=$(curl -sS --connect-timeout 5 --max-time 10 -o /tmp/voice-response -w '%{http_code}' "$base$path") || code=000
+              echo "$path HTTP $code"
+              if [ "$path" = /api/config ]; then
+                [ "$code" = 401 ] || ok=0
+              else
+                [ "$code" = 200 ] || ok=0
+                if [ "$path" = / ]; then grep -q 'id="orb"' /tmp/voice-response || ok=0; fi
+                if [ "$path" = /app.js ]; then grep -q 'voice-core.mjs' /tmp/voice-response || ok=0; fi
+              fi
+            done
+            if [ "$ok" = 1 ]; then echo 'PASS: new UI, assets, and API authorization'; exit 0; fi
+            [ "$attempt" = 6 ] || sleep 10
+          done
+          echo '=== Legacy Pages ==='
+          curl -sS --max-time 10 -o /dev/null -w 'HTTP %{http_code}\n' https://voice-chat-clone.pages.dev/ || true
+          echo '::error::Live deployment probe did not pass'
+          exit 1
