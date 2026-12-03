@@ -13,3 +13,10 @@ workers_dev = true
 routes = [
   { pattern = "voice-chat.sdbzd3.workers.dev", custom_domain = false },
 ]
+
+# Keep existing routes; static assets and API deploy as one version.
+keep_vars = true
+
+[assets]
+directory = "../frontend"
+binding = "ASSETS"
