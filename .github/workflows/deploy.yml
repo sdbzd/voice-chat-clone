@@ -1,0 +1,48 @@
+name: Deploy Cloudflare
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+permissions:
+  contents: read
+concurrency:
+  group: voice-production
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+      APP_ACCESS_TOKEN: ${{ secrets.APP_ACCESS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --experimental-default-type=module --check frontend/app.js
+      - run: node --experimental-default-type=module --test worker/test/*.test.mjs
+      - name: Verify deployment prerequisites
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::CF_API_TOKEN missing"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::CF_ACCOUNT_ID missing"; exit 1; }
+          test -n "$APP_ACCESS_TOKEN" || { echo "::error::APP_ACCESS_TOKEN missing"; exit 1; }
+      - run: npm ci
+        working-directory: worker
+      - name: Upload Worker version
+        working-directory: worker
+        run: |
+          node -e 'process.stdout.write(JSON.stringify({APP_ACCESS_TOKEN:process.env.APP_ACCESS_TOKEN}))' > "$RUNNER_TEMP/voice-secrets.json"
+          chmod 600 "$RUNNER_TEMP/voice-secrets.json"
+          trap 'rm -f "$RUNNER_TEMP/voice-secrets.json"' EXIT
+          npx wrangler deploy --secrets-file "$RUNNER_TEMP/voice-secrets.json"
+      - name: Verify Worker authorization
+        run: |
+          url=https://voice-chat-clone.sdbzd3.workers.dev/api/config
+          test "$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "$url")" = 401
+          curl -fsS --max-time 15 -H "Authorization: Bearer $APP_ACCESS_TOKEN" "$url" | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{if(!Array.isArray(JSON.parse(s).chat_models))process.exit(1)})'
+      - name: Deploy Pages
+        working-directory: worker
+        run: npx wrangler pages deploy ../frontend --project-name=voice-chat-clone --branch=master
+      - name: Verify Pages
+        run: curl -fsS --max-time 20 https://voice-chat-clone.pages.dev/ | grep -q '语音对话'

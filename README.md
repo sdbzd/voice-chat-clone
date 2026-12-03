@@ -82,3 +82,11 @@ wrangler pages deploy ../frontend --project-name=voice-chat-clone
 Node 22: `node --experimental-default-type=module --test worker/test/worker.test.mjs`。
 
 语音模型、真实音频延迟和移动设备自动播放仍需线上验证。生产部署不由测试工作流自动触发。
+
+## 流式对话
+
+支持 SSE 增量文本、分句合成与顺序播放，自动断句采用浏览器能量检测（非神经网络 VAD）；连续对话可在设置中启用。停止按钮退出连续模式。实际延迟以设备与上游服务为准。
+
+## 自动部署
+
+在 GitHub Actions Secrets 配置 CF_API_TOKEN、CF_ACCOUNT_ID、APP_ACCESS_TOKEN；保留 Worker 原有上游 Secrets。master 更新后执行测试、Worker 部署与鉴权检查、Pages 部署。两服务部署非原子操作，失败需查看 Actions 并回滚对应版本。

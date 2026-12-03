@@ -65,8 +65,8 @@ export default {
 
 async function handleConfig(env) {
   return json({
-    asr_backends: ['hf_whisper', 'groq_whisper'],
-    default_asr_backend: env.API_PROXY_KEY ? 'hf_whisper' : 'groq_whisper',
+    asr_backends: [...(env.API_PROXY_KEY?['hf_whisper']:[]),...(env.GROQ_API_KEY?['groq_whisper']:[])],
+    default_asr_backend: env.GROQ_API_KEY ? 'groq_whisper' : 'hf_whisper',
     default_asr_model: 'whisper-large-v3-turbo',
     chat_models: [
       'llama-3.3-70b-versatile',
@@ -85,7 +85,7 @@ async function handleConfig(env) {
 async function handleASR(request, env) {
   const formData = await request.formData();
   const audio = formData.get('audio');
-  const backend = formData.get('backend') || (env.API_PROXY_KEY ? 'hf_whisper' : 'groq_whisper');
+  const backend = formData.get('backend') || (env.GROQ_API_KEY ? 'groq_whisper' : 'hf_whisper');
 
   if (!(audio instanceof Blob) || !audio.size || !audio.type.startsWith('audio/')) return json({error:'Invalid audio'},400);
 
@@ -123,7 +123,7 @@ async function groqWhisperASR(audio, apiKey) {
   }
 
   const result = await res.json();
-  return json({ text: result.text.trim() });
+  return json({ text: (result.text || '').trim() });
 }
 
 async function hfWhisperASR(audio, proxyKey) {
@@ -155,25 +155,27 @@ async function hfWhisperASR(audio, proxyKey) {
 // ─── CHAT: LLM 对话 ───────────────────────────────────────────────────────────
 
 async function handleChat(request, env) {
-  const { messages, model } = await request.json();
+  const { messages, model, stream = false } = await request.json();
+  if(typeof stream !== 'boolean') return json({error:'Invalid stream'},400);
   if (!Array.isArray(messages) || messages.length > 21 || !messages.length || messages.some(m=>!m || !['system','user','assistant'].includes(m.role) || typeof m.content !== 'string' || m.content.length > 4000)) return json({error:'Invalid messages'},400);
   if (model != null && (typeof model !== 'string' || !/^[a-zA-Z0-9_./:-]{1,120}$/.test(model))) return json({error:'Invalid model'},400);
   const chatModel = model || env.DEFAULT_CHAT_MODEL || 'llama-3.3-70b-versatile';
 
   // 优先走 API Proxy Hub（经你已有的网关）
   if (env.API_PROXY_KEY) {
-    try {const response = await proxyChat(messages, chatModel, env.API_PROXY_KEY); if(response.ok || !env.GROQ_API_KEY || (response.status < 500 && ![408,429].includes(response.status))) return response;} catch(e){if(!env.GROQ_API_KEY) throw e;}
-    return groqChat(messages, env.DEFAULT_CHAT_MODEL || 'llama-3.1-8b-instant', env.GROQ_API_KEY);
+    try {const response = await proxyChat(messages, chatModel, env.API_PROXY_KEY, stream, request.signal); if(response.ok || !env.GROQ_API_KEY || (response.status < 500 && ![408,429].includes(response.status))) return response;} catch(e){if(!env.GROQ_API_KEY) throw e;}
+    return groqChat(messages, env.DEFAULT_CHAT_MODEL || 'llama-3.1-8b-instant', env.GROQ_API_KEY, stream, request.signal);
   }
 
   // 默认走 Groq
-  return groqChat(messages, chatModel, env.GROQ_API_KEY);
+  if(!env.GROQ_API_KEY) return json({error:'No chat provider configured'},503);
+  return groqChat(messages, chatModel, env.GROQ_API_KEY, stream, request.signal);
 }
 
-async function groqChat(messages, model, apiKey) {
+async function groqChat(messages, model, apiKey, stream, signal) {
   const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
-    signal: AbortSignal.timeout(45000),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(45000)]),
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${apiKey}`,
@@ -182,7 +184,8 @@ async function groqChat(messages, model, apiKey) {
       model,
       messages,
       temperature: 0.7,
-      max_tokens: 1024,
+      max_tokens: 512,
+      stream,
     }),
   });
 
@@ -191,15 +194,16 @@ async function groqChat(messages, model, apiKey) {
     return json({ error: 'Groq Chat 失败' }, res.status);
   }
 
+  if (stream && res.headers.get('content-type')?.includes('text/event-stream')) return new Response(res.body,{headers:{...CORS,'Content-Type':'text/event-stream; charset=utf-8'}});
   const data = await res.json();
   return json({ text: data.choices[0].message.content });
 }
 
-async function proxyChat(messages, model, proxyKey) {
+async function proxyChat(messages, model, proxyKey, stream, signal) {
   // 通过 API Proxy Hub 走你已有的 LLM 线路
   const res = await fetch('https://api-proxy-hub.sdbzd3.workers.dev/v1/chat/completions', {
     method: 'POST',
-    signal: AbortSignal.timeout(45000),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(45000)]),
     headers: {
       'Content-Type': 'application/json',
       'X-API-Key': proxyKey,
@@ -208,7 +212,8 @@ async function proxyChat(messages, model, proxyKey) {
       model,
       messages,
       temperature: 0.7,
-      max_tokens: 1024,
+      max_tokens: 512,
+      stream,
     }),
   });
 
@@ -217,6 +222,7 @@ async function proxyChat(messages, model, proxyKey) {
     return json({ error: 'Proxy Chat 失败' }, res.status);
   }
 
+  if (stream && res.headers.get('content-type')?.includes('text/event-stream')) return new Response(res.body,{headers:{...CORS,'Content-Type':'text/event-stream; charset=utf-8'}});
   const data = await res.json();
   return json({ text: data.choices[0].message.content });
 }

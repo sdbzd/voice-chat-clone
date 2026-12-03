@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {readChat,segmentText,silenceDetector} from '../../frontend/voice-core.mjs';
+test('fragmented SSE and UTF-8',async()=>{const wire=new TextEncoder().encode('data: {"choices":[{"delta":{"content":"你好"}}]}\r\n\r\ndata: [DONE]\n\n');const stream=new ReadableStream({start(c){for(let i=0;i<wire.length;i+=3)c.enqueue(wire.slice(i,i+3));c.close();}});let text='';await readChat(new Response(stream,{headers:{'content-type':'text/event-stream'}}),d=>text+=d);assert.equal(text,'你好');});
+test('incomplete stream is not success',async()=>{await assert.rejects(readChat(new Response('data: {"choices":[{"delta":{"content":"hi"}}]}\n',{headers:{'content-type':'text/event-stream'}}),()=>{}),/Incomplete/);});
+test('segmentation retains unfinished suffix',()=>{assert.deepEqual(segmentText('你好。今天不错！继续'),{sentences:['你好。','今天不错！'],rest:'继续'});});
+test('VAD requires actual speech before silence',()=>{const detect=silenceDetector();assert.equal(detect(0,1000),false);detect(.1,1100);detect(.1,1300);assert.equal(detect(0,2000),false);assert.equal(detect(0,2200),true);});
