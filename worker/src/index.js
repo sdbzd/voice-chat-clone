@@ -12,7 +12,8 @@
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, X-API-Key',
+  'Access-Control-Allow-Headers': 'Content-Type, X-API-Key, Authorization',
+  'Cache-Control': 'no-store',
 };
 
 function json(data, status = 200) {
@@ -24,20 +25,38 @@ function json(data, status = 200) {
 
 export default {
   async fetch(request, env) {
+    const origin = request.headers.get('Origin');
+    const allowed = (env.ALLOWED_ORIGINS || 'https://voice-chat-clone.pages.dev').split(',').map(x => x.trim());
+    if (origin && !allowed.includes(origin)) return new Response('Forbidden origin', {status:403});
     if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
 
     const url = new URL(request.url);
     try {
+      if (!['/api/asr','/api/chat','/api/clone','/api/tts','/api/config'].includes(url.pathname)) return json({error:'Not Found'},404);
+      if (request.method !== (url.pathname === '/api/config' ? 'GET' : 'POST')) return json({error:'Method not allowed'},405);
+      if (!env.APP_ACCESS_TOKEN) return json({error:'Service access not configured'},503);
+      if (request.headers.get('Authorization') !== 'Bearer ' + env.APP_ACCESS_TOKEN) return json({error:'Unauthorized'},401);
+      if (env.VOICE_LIMITER && !(await env.VOICE_LIMITER.limit({key:request.headers.get('CF-Connecting-IP') || 'unknown'})).success) return json({error:'Too many requests'},429);
+      if (request.method === 'POST') {
+        const max = ['/api/asr','/api/clone'].includes(url.pathname) ? 12*1024*1024 : 128*1024;
+        const length = Number(request.headers.get('Content-Length') || 0);
+        if (length > max) return json({error:'Payload too large'},413);
+        const reader = request.body?.getReader();
+        if (!reader) return json({error:'Missing body'},400);
+        const chunks=[]; let size=0;
+        while (true) {const {done,value}=await reader.read(); if(done)break; size+=value.byteLength; if(size>max){await reader.cancel();return json({error:'Payload too large'},413);} chunks.push(value);}
+        request = new Request(request.url,{method:request.method,headers:request.headers,body:new Blob(chunks),signal:request.signal});
+      }
       switch (url.pathname) {
-        case '/api/asr':    return handleASR(request, env);
-        case '/api/chat':   return handleChat(request, env);
-        case '/api/clone':  return handleClone(request, env);
-        case '/api/tts':    return handleTTS(request, env);
-        case '/api/config': return handleConfig(env);
+        case '/api/asr':    return await handleASR(request, env);
+        case '/api/chat':   return await handleChat(request, env);
+        case '/api/clone':  return await handleClone(request, env);
+        case '/api/tts':    return await handleTTS(request, env);
+        case '/api/config': return await handleConfig(env);
         default:            return json({ error: 'Not Found' }, 404);
       }
     } catch (e) {
-      return json({ error: e.message || 'Internal Error' }, 500);
+      return json({ error: e.name === 'TimeoutError' ? 'Upstream timeout' : 'Request failed' }, e.name === 'TimeoutError' ? 504 : 500);
     }
   },
 };
@@ -47,14 +66,12 @@ export default {
 async function handleConfig(env) {
   return json({
     asr_backends: ['hf_whisper', 'groq_whisper'],
-    default_asr_backend: env.HF_API_TOKEN || env.API_PROXY_KEY ? 'hf_whisper' : 'groq_whisper',
+    default_asr_backend: env.API_PROXY_KEY ? 'hf_whisper' : 'groq_whisper',
     default_asr_model: 'whisper-large-v3-turbo',
     chat_models: [
       'llama-3.3-70b-versatile',
       'llama-3.1-8b-instant',
       'qwen/qwen3-32b',
-      'gemma2-9b-it',
-      'mixtral-8x7b-32768',
     ],
     default_chat_model: env.DEFAULT_CHAT_MODEL || 'llama-3.3-70b-versatile',
     fish_available: !!env.FISH_API_KEY,
@@ -70,10 +87,11 @@ async function handleASR(request, env) {
   const audio = formData.get('audio');
   const backend = formData.get('backend') || (env.API_PROXY_KEY ? 'hf_whisper' : 'groq_whisper');
 
-  if (!audio) return json({ error: '缺少 audio 文件' }, 400);
+  if (!(audio instanceof Blob) || !audio.size || !audio.type.startsWith('audio/')) return json({error:'Invalid audio'},400);
 
   if (backend === 'hf_whisper' && env.API_PROXY_KEY) {
-    return hfWhisperASR(audio, env.API_PROXY_KEY);
+    try { const response = await hfWhisperASR(audio, env.API_PROXY_KEY); if(response.ok || !env.GROQ_API_KEY || (response.status < 500 && ![408,429].includes(response.status))) return response; } catch(e) { if(!env.GROQ_API_KEY) throw e; }
+    return groqWhisperASR(audio, env.GROQ_API_KEY);
   }
 
   if (backend === 'groq_whisper' && env.GROQ_API_KEY) {
@@ -94,13 +112,14 @@ async function groqWhisperASR(audio, apiKey) {
 
   const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
     method: 'POST',
+    signal: AbortSignal.timeout(45000),
     headers: { Authorization: `Bearer ${apiKey}` },
     body,
   });
 
   if (!res.ok) {
-    const err = await res.text();
-    return json({ error: `Groq ASR 失败: ${err}` }, res.status);
+    await res.body?.cancel();
+    return json({ error: 'Groq ASR 失败' }, res.status);
   }
 
   const result = await res.json();
@@ -115,6 +134,7 @@ async function hfWhisperASR(audio, proxyKey) {
     'https://api-proxy-hub.sdbzd3.workers.dev/hfi/models/openai/whisper-large-v3-turbo',
     {
       method: 'POST',
+    signal: AbortSignal.timeout(45000),
       headers: {
         'X-API-Key': proxyKey,
         'Content-Type': audio.type || 'audio/webm',
@@ -124,8 +144,8 @@ async function hfWhisperASR(audio, proxyKey) {
   );
 
   if (!res.ok) {
-    const err = await res.text();
-    return json({ error: `HF ASR 失败: ${err}` }, res.status);
+    await res.body?.cancel();
+    return json({ error: 'HF ASR 失败' }, res.status);
   }
 
   const result = await res.json();
@@ -136,11 +156,14 @@ async function hfWhisperASR(audio, proxyKey) {
 
 async function handleChat(request, env) {
   const { messages, model } = await request.json();
+  if (!Array.isArray(messages) || messages.length > 21 || !messages.length || messages.some(m=>!m || !['system','user','assistant'].includes(m.role) || typeof m.content !== 'string' || m.content.length > 4000)) return json({error:'Invalid messages'},400);
+  if (model != null && (typeof model !== 'string' || !/^[a-zA-Z0-9_./:-]{1,120}$/.test(model))) return json({error:'Invalid model'},400);
   const chatModel = model || env.DEFAULT_CHAT_MODEL || 'llama-3.3-70b-versatile';
 
   // 优先走 API Proxy Hub（经你已有的网关）
   if (env.API_PROXY_KEY) {
-    return proxyChat(messages, chatModel, env.API_PROXY_KEY);
+    try {const response = await proxyChat(messages, chatModel, env.API_PROXY_KEY); if(response.ok || !env.GROQ_API_KEY || (response.status < 500 && ![408,429].includes(response.status))) return response;} catch(e){if(!env.GROQ_API_KEY) throw e;}
+    return groqChat(messages, env.DEFAULT_CHAT_MODEL || 'llama-3.1-8b-instant', env.GROQ_API_KEY);
   }
 
   // 默认走 Groq
@@ -150,6 +173,7 @@ async function handleChat(request, env) {
 async function groqChat(messages, model, apiKey) {
   const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
+    signal: AbortSignal.timeout(45000),
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${apiKey}`,
@@ -163,8 +187,8 @@ async function groqChat(messages, model, apiKey) {
   });
 
   if (!res.ok) {
-    const err = await res.text();
-    return json({ error: `Groq Chat 失败: ${err}` }, res.status);
+    await res.body?.cancel();
+    return json({ error: 'Groq Chat 失败' }, res.status);
   }
 
   const data = await res.json();
@@ -175,6 +199,7 @@ async function proxyChat(messages, model, proxyKey) {
   // 通过 API Proxy Hub 走你已有的 LLM 线路
   const res = await fetch('https://api-proxy-hub.sdbzd3.workers.dev/v1/chat/completions', {
     method: 'POST',
+    signal: AbortSignal.timeout(45000),
     headers: {
       'Content-Type': 'application/json',
       'X-API-Key': proxyKey,
@@ -188,8 +213,8 @@ async function proxyChat(messages, model, proxyKey) {
   });
 
   if (!res.ok) {
-    const err = await res.text();
-    return json({ error: `Proxy Chat 失败: ${err}` }, res.status);
+    await res.body?.cancel();
+    return json({ error: 'Proxy Chat 失败' }, res.status);
   }
 
   const data = await res.json();
@@ -206,30 +231,34 @@ async function handleClone(request, env) {
   const formData = await request.formData();
   const audio = formData.get('audio');
 
-  if (!audio) return json({ error: '缺少 audio 文件' }, 400);
+  if (!(audio instanceof Blob) || !audio.size || !audio.type.startsWith('audio/')) return json({error:'Invalid audio'},400);
 
   const name = formData.get('name') || `voice_${Date.now()}`;
 
   const body = new FormData();
-  body.append('audio', audio, audio.name || 'voice.wav');
-  body.append('name', name);
-  body.append('mode', 'fast'); // 快速克隆
+  if (formData.get('consent') !== 'yes') return json({error:'Voice consent required'},400);
+  body.append('voices', audio, audio.name || 'voice.wav');
+  body.append('title', String(name).slice(0,80));
+  body.append('type','tts');
+  body.append('train_mode','fast');
+  body.append('visibility','private');
 
-  const res = await fetch('https://api.fish.audio/v1/voices', {
+  const res = await fetch('https://api.fish.audio/model', {
     method: 'POST',
+    signal: AbortSignal.timeout(45000),
     headers: { Authorization: `Bearer ${env.FISH_API_KEY}` },
     body,
   });
 
   if (!res.ok) {
-    const err = await res.text();
-    return json({ error: `Fish Audio 克隆失败: ${err}` }, res.status);
+    await res.body?.cancel();
+    return json({ error: 'Fish Audio 克隆失败' }, res.status);
   }
 
   const result = await res.json();
   return json({
-    voice_id: result.voice_id || result.id,
-    name: result.name || name,
+    voice_id: result._id || result.id || result.voice_id,
+    name: result.title || name,
   });
 }
 
@@ -241,34 +270,35 @@ async function handleTTS(request, env) {
   }
 
   const { text, voice_id } = await request.json();
-  if (!text || !voice_id) {
+  if (typeof text !== 'string' || !text.trim() || text.length > 4000 || typeof voice_id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(voice_id)) {
     return json({ error: '缺少 text 或 voice_id' }, 400);
   }
 
   const res = await fetch('https://api.fish.audio/v1/tts', {
     method: 'POST',
+    signal: AbortSignal.timeout(45000),
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${env.FISH_API_KEY}`,
     },
     body: JSON.stringify({
       text,
-      voice_id,
+      reference_id: voice_id,
       format: 'mp3',
-      speed: 1.0,
+      latency: 'balanced',
     }),
   });
 
   if (!res.ok) {
-    const err = await res.text();
-    return json({ error: `Fish Audio TTS 失败: ${err}` }, res.status);
+    await res.body?.cancel();
+    return json({ error: 'Fish Audio TTS 失败' }, res.status);
   }
 
   return new Response(res.body, {
     headers: {
       ...CORS,
       'Content-Type': 'audio/mpeg',
-      'Cache-Control': 'public, max-age=3600',
+      'Cache-Control': 'no-store',
     },
   });
 }

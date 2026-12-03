@@ -67,39 +67,18 @@ wrangler pages deploy ../frontend --project-name=voice-chat-clone
 | `GROQ_API_KEY` | Groq API Key |
 | `FISH_API_KEY` | Fish Audio API Key |
 
-推送 `main` 分支自动部署。
+当前仅提供检查工作流；部署需手动执行。
 
 ## 使用
 
-1. 打开部署后的 URL（或本地直接打开 `frontend/index.html`）
-2. 点击 🎤 按钮开始说话
-3. 首次说话会自动克隆你的声音
-4. 如果克隆效果差，会提示你读校准文本重新克隆
-5. 后续对话用你的克隆音色回答
+1. 部署前设置 `wrangler secret put APP_ACCESS_TOKEN`（随机长令牌）；前端设置面板输入同一令牌。
+2. 默认允许 `https://voice-chat-clone.pages.dev`；其他域名请设置 `ALLOWED_ORIGINS`，逗号分隔。
+3. 点击麦克风开始、再次点击结束；支持文本输入、停止播放、清空记录。
+4. 音色克隆仅在明确授权并上传样本后执行，私有音色 ID 保存在浏览器。
+5. 可在 Cloudflare Dashboard 配置名为 `VOICE_LIMITER` 的限流绑定（建议每 IP 60 次/分钟）；未绑定时不提供分布式限流。
 
-## 本地开发
+## 测试
 
-```bash
-# 启动 Worker 开发服务器
-cd worker
-wrangler dev
+Node 22: `node --experimental-default-type=module --test worker/test/worker.test.mjs`。
 
-# 直接打开前端（无需服务器）
-# 前端的 API_BASE 指向部署后的 Worker URL
-```
-
-## 项目结构
-
-```
-sdbzd/voice-chat-clone/
-├── frontend/           # 前端 (Cloudflare Pages)
-│   ├── index.html      # 主页面
-│   └── app.js          # 应用逻辑
-├── worker/             # Cloudflare Worker
-│   ├── src/
-│   │   └── index.js    # API 后端
-│   └── wrangler.toml   # Worker 配置
-├── .github/workflows/
-│   └── deploy.yml      # CI/CD
-└── README.md
-```
+语音模型、真实音频延迟和移动设备自动播放仍需线上验证。生产部署不由测试工作流自动触发。
