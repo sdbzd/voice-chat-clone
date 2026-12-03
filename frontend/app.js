@@ -1,6 +1,6 @@
 'use strict';
 import {readChat, segmentText, silenceDetector} from './voice-core.mjs';
-const API_BASE='https://voice-chat-clone.sdbzd3.workers.dev';
+const API_BASE=window.location.origin;
 const $=id=>document.getElementById(id);
 const state={token:sessionStorage.getItem('voice.token')||'',voice:localStorage.getItem('voice.id')||'',config:null,history:[],phase:'idle',generation:0,controller:null,recorder:null,stream:null,timer:null,audio:null,urls:new Set()};
 function phase(name,label,detail=''){state.phase=name;$('phase').textContent=label;$('infoText').textContent=detail||label;$('orb').dataset.active=String(['recording','thinking','speaking'].includes(name));$('recordBtn').classList.toggle('recording',name==='recording');$('recordBtn').textContent=name==='recording'?'■':'🎙';$('recordBtn').setAttribute('aria-label',name==='recording'?'结束录音':'开始录音');$('sendBtn').disabled=!state.config||name!=='idle';$('recordBtn').disabled=!state.config||!['idle','recording','speaking'].includes(name);$('stopBtn').disabled=name==='idle';}

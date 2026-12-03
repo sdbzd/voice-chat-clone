@@ -25,12 +25,13 @@ function json(data, status = 200) {
 
 export default {
   async fetch(request, env) {
+    const url = new URL(request.url);
+    if (!url.pathname.startsWith('/api/')) return env.ASSETS ? env.ASSETS.fetch(request) : json({error:'Not Found'},404);
     const origin = request.headers.get('Origin');
     const allowed = (env.ALLOWED_ORIGINS || 'https://voice-chat-clone.pages.dev').split(',').map(x => x.trim());
-    if (origin && !allowed.includes(origin)) return new Response('Forbidden origin', {status:403});
+    if (origin && origin !== url.origin && !allowed.includes(origin)) return new Response('Forbidden origin', {status:403});
     if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
 
-    const url = new URL(request.url);
     try {
       if (!['/api/asr','/api/chat','/api/clone','/api/tts','/api/config'].includes(url.pathname)) return json({error:'Not Found'},404);
       if (request.method !== (url.pathname === '/api/config' ? 'GET' : 'POST')) return json({error:'Method not allowed'},405);

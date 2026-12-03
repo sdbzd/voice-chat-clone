@@ -1,7 +1,7 @@
 name: Voice checks
 on:
   push:
-    branches: ['improve/**']
+    branches: ['improve/**', master]
   pull_request:
     branches: [master]
 permissions:
