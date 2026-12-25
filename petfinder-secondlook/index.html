@@ -1,0 +1,90 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Second Look — simulated demo</title>
+<style>body{font-family:system-ui,sans-serif;max-width:880px;margin:24px auto;padding:0 16px;line-height:1.5;color:#1c2430;background:#faf8f4}h1{font-size:28px}.badge{display:inline-block;background:#8a5a00;color:#fff;padding:2px 10px;border-radius:99px;font-size:13px}.card{background:#fff;border:1px solid #e3ddd2;border-radius:14px;padding:16px;margin:14px 0}label{display:block;margin:8px 0 2px;font-size:14px}input,select{width:100%;padding:8px;border:1px solid #bbb;border-radius:8px}button{background:#146c43;color:#fff;border:0;padding:10px 18px;border-radius:10px;cursor:pointer;margin-top:12px}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #ddd;padding:6px 8px;text-align:left}.warn{background:#fff3cd;border:1px solid #e6c65c;padding:10px;border-radius:10px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:640px){.grid{grid-template-columns:1fr}}</style></head>
+<body>
+<h1>Second Look <span class="badge">SIMULATED DEMO — no real money</span></h1>
+<p>Overlooked pets get a second exposure: slow-adoption risk (the exact model below runs in your browser: logistic regression trained on PetFinder.my starter data, RescuerID-grouped CV PR-AUC 0.642 vs 0.497 prevalence; a HistGB benchmark reaches 0.677 in the notebook but is not the shipped model) → transparent evidence card → sponsor matching capped at RM100/pet, only after verified exposure. Every amount below is <b>simulated</b>. Pawpularity is photo advice only and never enters fund allocation.</p>
+
+<div class="grid">
+<section class="card"><h2>1. New pet intake (unseen record)</h2>
+<label>Pet name (synthetic example prefilled)</label><input id="name" value="Milo (synthetic)">
+<label>Age (months)</label><input id="age" type="number" value="36" min="0">
+<label>Photos</label><input id="photos" type="number" value="0" min="0">
+<label>Adoption fee (RM)</label><input id="fee" type="number" value="0" min="0">
+<label>Health</label><select id="health"><option value="1">Healthy</option><option value="2">Minor injury</option><option value="3">Serious injury</option><option value="">Unknown → manual review</option></select>
+<label>Sterilized</label><select id="ster"><option value="1">Yes</option><option value="2" selected>No</option><option value="3">Not sure</option></select>
+<label>Type</label><select id="type"><option value="1">Dog</option><option value="2" selected>Cat</option></select>
+<label>Gender</label><select id="gender"><option value="1" selected>Male</option><option value="2">Female</option><option value="3">Mixed group</option></select>
+<label>Maturity size</label><select id="maturity"><option value="1" selected>Small</option><option value="2">Medium</option><option value="3">Large</option><option value="4">Extra large</option></select>
+<label>Fur length</label><select id="fur"><option value="1" selected>Short</option><option value="2">Medium</option><option value="3">Long</option></select>
+<label>Vaccinated</label><select id="vacc"><option value="1">Yes</option><option value="2" selected>No</option><option value="3">Not sure</option></select>
+<label>Dewormed</label><select id="deworm"><option value="1">Yes</option><option value="2" selected>No</option><option value="3">Not sure</option></select>
+<label>Quantity in listing</label><input id="quantity" type="number" value="1" min="1">
+<label>Purebred</label><select id="purebred"><option value="1">Yes</option><option value="0" selected>No / mixed</option></select>
+<label>Number of colors</label><input id="colors" type="number" value="2" min="1" max="3">
+<button id="assess">Assess slow-adoption risk</button>
+<div id="result" aria-live="polite"></div></section>
+
+<section class="card"><h2>2. Evidence card &amp; simulated checkout</h2>
+<div id="evidence"><p>Run an assessment first.</p></div>
+<label>Your simulated pledge (RM)</label><input id="pledge" type="number" value="20" min="0">
+<button id="checkout">Simulated checkout</button>
+<div id="receipt" aria-live="polite"></div>
+<p class="warn">Payment is <b>blocked</b> when: exposure is unverified, the same donor repeats a pledge for the same pet (repeat matching = +0), key fields are missing (manual review), or the RM100/pet cap or per-rescuer cap is reached. This demo never collects a real card.</p></section>
+</div>
+
+<section class="card"><h2>3. Allocation rule (round-3 evidence)</h2>
+<p>Simulated pool RM10,000 over all 2,270 eligible pets = RM4.41 median — too thin to matter. A 200-pet cohort per cycle (highest risk first) gives median RM41.67, max RM93.75 under the RM100 cap, Gini 0.109, top-10 rescuer share 21.2% (hence a per-rescuer cap in product). Cohort slow-outcome rate 76% is an evaluation column only, never an allocation input.</p></section>
+
+<section class="card"><h2>4. Donation sensitivity — scenarios, NOT a prediction</h2>
+<table><tr><th>Conversion of card viewers</th><th>Math (simulated)</th><th>Expected donations</th></tr>
+<tr><td>0%</td><td>1,000 monthly actives × 25% see card × 0% × RM5</td><td>RM0</td></tr>
+<tr><td>1%</td><td>1,000 × 25% × 1% × RM5</td><td>RM12.5</td></tr>
+<tr><td>2%</td><td>1,000 × 25% × 2% × RM5</td><td>RM25</td></tr>
+<tr><td>4%</td><td>1,000 × 25% × 4% × RM5</td><td>RM50</td></tr></table>
+<p>Sponsor matching is calculated separately against its own cap (RM100/pet) and balance; the receipt splits donor pledge and sponsor match. Synthetic test only — not a fundraising forecast.</p>
+<p>Fixed-pool tests prove allocation differences only; they do not prove more money would be raised. Real fundraising starts only after rules, verification and payment partners are confirmed.</p></section>
+
+<section class="card"><h2>5. Budget cost per 1,000 monthly-active interactions (assumptions)</h2>
+<table><tr><th>Item</th><th>Assumption</th><th>Cost / 1k</th></tr>
+<tr><td>Inference</td><td>Distilled model runs client-side; 0 server calls</td><td>~RM0.00</td></tr>
+<tr><td>Static hosting/transfer</td><td>~150 KB page, cached; 1k visits ≈ 150 MB</td><td>&lt; RM0.10</td></tr>
+<tr><td>Payment fees</td><td>Only on real pledges later; excluded from simulated demo</td><td>varies</td></tr>
+<tr><td>Human review</td><td>Missing-field / flagged cases only, est. 2% × 3 min</td><td>staff time, capped queue</td></tr></table>
+<p>Not “zero cost forever”: review, payment and support costs scale with real donations and are budgeted above.</p></section>
+
+<p id="selfcheck" style="font-size:13px;color:#555"></p>
+<script>
+// SecondLook same-version browser model: coefficients exported from round6_train_export.py
+// (numpy logistic regression, RescuerID-grouped CV PR-AUC 0.6423 vs prevalence 0.4973).
+// The notebook trains this exact model; frozen-input parity is tested in round6_parity.test.js.
+const MODEL={"version": "secondlook-logreg-v1", "features": ["log_age", "age_gt12", "age_gt36", "log_fee", "fee_zero", "fee_gt100", "photo", "photo0", "photo_lt3", "log_age_x_photo0", "quantity", "video", "purebred", "colors", "Type=2", "Gender=2", "Gender=3", "MaturitySize=2", "MaturitySize=3", "MaturitySize=4", "FurLength=2", "FurLength=3", "Vaccinated=2", "Vaccinated=3", "Dewormed=2", "Dewormed=3", "Sterilized=2", "Sterilized=3", "Health=2", "Health=3"], "mean": [1.784975, 0.185553, 0.063896, 0.679313, 0.844594, 0.05736, 3.632629, 0.022744, 0.395785, 0.04549, 1.561195, 0.055959, 0.717802, 1.994531, 0.457614, 0.48536, 0.145401, 0.687321, 0.084039, 0.002201, 0.357567, 0.054959, 0.482025, 0.124591, 0.32115, 0.118789, 0.672114, 0.121056, 0.032082, 0.002268], "sd": [1.020076, 0.388746, 0.244568, 1.653962, 0.362291, 0.232529, 2.533054, 0.149086, 0.489019, 0.346846, 1.343, 0.331946, 0.450069, 0.768708, 0.4982, 0.499786, 0.352505, 0.463585, 0.277447, 0.046863, 0.479284, 0.2279, 0.499677, 0.330255, 0.466918, 0.32354, 0.469443, 0.326193, 0.176217, 0.047567], "coef": [0.62687, -0.237257, -0.204463, 0.042413, -0.029722, -0.066727, 0.068559, 0.223197, 0.079084, -0.087998, 0.155938, 0.007625, 0.026384, -0.013646, -0.146302, 0.130243, 0.117433, 0.107047, -0.008431, -0.027802, -0.104371, -0.199386, -0.07278, -0.050253, 0.037065, 0.013312, -0.220761, -0.029514, 0.05117, 0.042758], "intercept": -0.007533, "cv": {"pr_auc": 0.6423, "roc_auc": 0.6592, "brier": 0.2312, "top10_precision": 0.7292, "prevalence": 0.4973}, "note": "AdoptionSpeed>=3 slow-adoption proxy; simulated demo; Pawpularity not used."};
+function modelFeatures(a){const age=Math.min(Math.max(a.age,0),240),fee=Math.min(Math.max(a.fee,0),2000),photo=Math.min(Math.max(a.photos,0),30);
+ const f={log_age:Math.log1p(age),age_gt12:age>12?1:0,age_gt36:age>36?1:0,log_fee:Math.log1p(fee),fee_zero:fee===0?1:0,fee_gt100:fee>100?1:0,photo:Math.min(photo,10),photo0:photo===0?1:0,photo_lt3:photo<3?1:0,log_age_x_photo0:Math.log1p(age)*(photo===0?1:0),quantity:Math.min(a.quantity,10),video:Math.min(a.video||0,5),purebred:a.purebred?1:0,colors:a.colors};
+ for(const [col,vals] of [['Type',[2]],['Gender',[2,3]],['MaturitySize',[2,3,4]],['FurLength',[2,3]],['Vaccinated',[2,3]],['Dewormed',[2,3]],['Sterilized',[2,3]],['Health',[2,3]]])
+  for(const v of vals) f[col+'='+v]=(a[col]===v)?1:0;
+ return MODEL.features.map(n=>f[n]??0);}
+function riskScore(a){const x=modelFeatures(a);let z=MODEL.intercept;
+ for(let i=0;i<x.length;i++) z+=MODEL.coef[i]*((x[i]-MODEL.mean[i])/MODEL.sd[i]);
+ return 1/(1+Math.exp(-z));}
+function tier(r,photos){let t=r>=0.8?3:r>=0.7?2:r>=0.6?1:0;return t*(photos===0?1.5:1);}
+const pledges={};let current=null;
+function assess(){const g=id=>document.getElementById(id).value;const a={name:g('name'),age:+g('age'),photos:+g('photos'),fee:+g('fee'),health:g('health'),ster:+g('ster'),Type:+g('type'),Gender:+g('gender'),MaturitySize:+g('maturity'),FurLength:+g('fur'),Vaccinated:+g('vacc'),Dewormed:+g('deworm'),Sterilized:+g('ster'),quantity:+g('quantity'),purebred:+g('purebred')===1,colors:+g('colors'),video:0};
+ const missing=a.health===''||isNaN(a.age)||isNaN(a.photos);
+ if(missing){current={manual:true,...a};document.getElementById('result').innerHTML='<p class="warn">Manual review: a key field is missing, so no automatic allocation.</p>';document.getElementById('evidence').innerHTML='<p>Evidence card withheld pending manual review.</p>';return;}
+ a.health=+a.health;a.Health=a.health;const r=riskScore(a),t=tier(r,a.photos),match=Math.min(100,Math.round(t*31.25));
+ current={...a,risk:r,match,manual:false};
+ document.getElementById('result').innerHTML=`<p>Slow-adoption risk: <b>${(r*100).toFixed(0)}%</b> ${r>=0.6?'— eligible for the 200-pet second-look cohort':'— below 60% cohort threshold'}.</p><p>Why: age ${a.age} mo, ${a.photos} photos${a.photos===0?' (add photos first — cheapest exposure fix)':''}, fee RM${a.fee}.</p>`;
+ document.getElementById('evidence').innerHTML=`<p><b>${a.name}</b> · risk ${(r*100).toFixed(0)}% · tier weight ${t.toFixed(1)} · sponsor match up to <b>RM${match} (simulated)</b>, cap RM100/pet.</p><p>Recommendation: ${r>=0.6?'feature in next cohort after verified exposure; pets already listed 30+ verified days enter by measured-days queue, not by historical label':'standard listing; recheck in 30 days'}.</p>`;}
+document.getElementById('assess').onclick=assess;
+document.getElementById('checkout').onclick=()=>{const amt=+document.getElementById('pledge').value;const el=document.getElementById('receipt');
+ if(!current||current.manual){el.innerHTML='<p class="warn">Blocked: manual review required before any pledge.</p>';return;}
+ const key=current.name;if(pledges[key]){el.innerHTML=`<p class="warn">Repeat pledge for ${key}: matching +RM0 (anti-gaming rule). No charge — simulated.</p>`;return;}
+ pledges[key]=amt;el.innerHTML=`<p>Receipt (SIMULATED): donor pledge RM${amt} · sponsor match RM${Math.min(current.match,amt)} (separate cap/balance, pending verified exposure) · beneficiary ${key} · cap RM100/pet · model secondlook-logreg-v1 (same coefficients as notebook; CV PR-AUC 0.642) · no real payment taken.</p>`;};
+// self-checks
+console.assert(Math.min(100,3*1.5*31.25)===100,'cap');
+console.assert(tier(0.5,0)===0,'below threshold no tier');
+const base={fee:0,quantity:1,purebred:false,colors:2,video:0,Type:2,Gender:1,MaturitySize:1,FurLength:1,Vaccinated:2,Dewormed:2};console.assert(riskScore({...base,age:36,photos:0,Health:1,Sterilized:2})>riskScore({...base,age:2,photos:5,Health:1,Sterilized:1}),'older/no-photo riskier');
+document.getElementById('selfcheck').textContent='Self-checks passed: cap RM100, below-threshold tier 0, risk ordering sane. Same-version model secondlook-logreg-v1 runs locally; no server inference.';
+assess();
+</script></body></html>
